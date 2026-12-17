@@ -4,7 +4,7 @@ export type EconomyPhase = 'boom' | 'stable' | 'inflation' | 'recession';
 
 export type AssetClassId = 'fixed_income' | 'stocks' | 'reits' | 'crypto';
 
-export type FocusKey = 'study' | 'career' | 'health' | 'social' | 'rest';
+export type GameSpeed = 0 | 1 | 2 | 5;
 
 export type BusinessStrategy = 'grow' | 'profit' | 'lean';
 
@@ -29,13 +29,26 @@ export interface Skills {
   craft: number;
 }
 
+export interface DailyActionDef {
+  id: string;
+  label: string;
+  category: 'wellness' | 'hustle' | 'study' | 'social';
+  description: string;
+  cooldownDays: number;
+  cost: number;
+  energyCost: number;
+  minAge?: number;
+  skillKey?: SkillKey;
+  effectsHint: string;
+}
+
 export interface DegreeDef {
   id: string;
   name: string;
   area: SkillKey;
   secondaryArea?: SkillKey;
-  durationQuarters: number;
-  tuitionPerQuarter: number;
+  durationMonths: number;
+  tuitionPerMonth: number;
   publicMinSkill: number;
   isPostGrad?: boolean;
   description: string;
@@ -43,7 +56,8 @@ export interface DegreeDef {
 
 export interface ActiveDegree {
   degreeId: string;
-  quartersCompleted: number;
+  daysCompleted: number;
+  totalDays: number;
   mode: 'public' | 'private' | 'financed';
 }
 
@@ -52,7 +66,7 @@ export interface CourseDef {
   name: string;
   skill: SkillKey;
   secondarySkill?: SkillKey;
-  durationQuarters: number;
+  durationDays: number;
   cost: number;
   skillGain: number;
   description: string;
@@ -60,7 +74,8 @@ export interface CourseDef {
 
 export interface ActiveCourse {
   courseId: string;
-  quartersCompleted: number;
+  daysCompleted: number;
+  totalDays: number;
 }
 
 export interface JobDef {
@@ -68,12 +83,13 @@ export interface JobDef {
   title: string;
   sector: string;
   level: 1 | 2 | 3 | 4;
-  quarterlySalary: number;
+  minAge: number;
+  monthlySalary: number;
   requiredDegreeIds?: string[];
   requiredSkills: Partial<Skills>;
-  energyDrain: number;
-  mindDrain: number;
-  skillGrowth: Partial<Skills>;
+  dailyEnergyDrain: number;
+  dailyMindDrain: number;
+  monthlySkillGrowth: Partial<Skills>;
   nextJobId?: string;
 }
 
@@ -81,15 +97,15 @@ export interface InvestmentPosition {
   id: AssetClassId;
   invested: number;
   currentValue: number;
-  lastQuarterReturnPct: number;
+  lastMonthReturnPct: number;
 }
 
 export interface PropertyDef {
   id: string;
   name: string;
   price: number;
-  quarterlyMaintenance: number;
-  quarterlyRentalIncome: number;
+  monthlyMaintenance: number;
+  monthlyRentalIncome: number;
   mindBonus: number;
   reputationBonus: number;
   description: string;
@@ -101,9 +117,9 @@ export interface OwnedProperty {
   name: string;
   currentValue: number;
   mortgageRemaining: number;
-  mortgageQuarterlyPayment: number;
-  quarterlyMaintenance: number;
-  quarterlyRentalIncome: number;
+  mortgageMonthlyPayment: number;
+  monthlyMaintenance: number;
+  monthlyRentalIncome: number;
   isPrimaryResidence: boolean;
   isRentedOut: boolean;
 }
@@ -112,8 +128,8 @@ export interface VehicleDef {
   id: string;
   name: string;
   price: number;
-  quarterlyMaintenance: number;
-  energyBonus: number;
+  monthlyMaintenance: number;
+  dailyEnergyBonus: number;
   reputationBonus: number;
   description: string;
 }
@@ -123,8 +139,8 @@ export interface OwnedVehicle {
   defId: string;
   name: string;
   currentValue: number;
-  quarterlyMaintenance: number;
-  energyBonus: number;
+  monthlyMaintenance: number;
+  dailyEnergyBonus: number;
   reputationBonus: number;
 }
 
@@ -133,8 +149,8 @@ export interface BusinessDef {
   name: string;
   sector: SkillKey;
   startupCost: number;
-  baseRevenue: number;
-  baseCost: number;
+  baseMonthlyRevenue: number;
+  baseMonthlyCost: number;
   minSkill: number;
   description: string;
 }
@@ -151,8 +167,7 @@ export interface OwnedBusiness {
   lastCost: number;
   lastProfit: number;
   strategy: BusinessStrategy;
-  morale: number;
-  quartersActive: number;
+  monthsActive: number;
 }
 
 export interface Npc {
@@ -161,9 +176,9 @@ export interface Npc {
   age: number;
   occupation: string;
   role: NpcRole;
-  affinity: number; // 0-100
-  trust: number; // 0-100
-  suspicion: number; // 0-100 (for partner/spouse)
+  affinity: number;
+  trust: number;
+  suspicion: number;
   isSecret?: boolean;
   livingTogether?: boolean;
   memories: string[];
@@ -176,7 +191,7 @@ export interface EchoRecord {
   title: string;
   summary: string;
   originAge: number;
-  originQuarter: number;
+  originDate: string;
   category: 'career' | 'finance' | 'relationship' | 'ethics' | 'lifestyle';
   triggered: boolean;
   triggeredAge?: number;
@@ -185,12 +200,28 @@ export interface EchoRecord {
 
 export interface TimelineEntry {
   id: string;
+  dateLabel: string;
   age: number;
-  quarter: number;
   title: string;
   description: string;
   type: 'event' | 'echo' | 'finance' | 'career' | 'relationship' | 'milestone';
   echoOriginText?: string;
+}
+
+export interface BankTransaction {
+  id: string;
+  dateLabel: string;
+  label: string;
+  category: 'income' | 'bill' | 'investment' | 'asset' | 'lifestyle';
+  amount: number; // positive = credit, negative = debit
+}
+
+export interface MonthlyBalanceBreakdown {
+  incomes: { label: string; amount: number }[];
+  bills: { label: string; amount: number }[];
+  totalIncome: number;
+  totalBills: number;
+  netMonthly: number;
 }
 
 export interface EventChoice {
@@ -202,7 +233,6 @@ export interface EventChoice {
     minEnergy?: number;
     minMind?: number;
     minSkill?: { key: SkillKey; value: number };
-    requiresEcho?: string;
   };
   effects: {
     cash?: number;
@@ -211,7 +241,13 @@ export interface EventChoice {
     energy?: number;
     reputation?: number;
     skills?: Partial<Skills>;
-    npcAffinityDelta?: { roleOrId: string; affinity?: number; trust?: number; suspicion?: number; memory?: string };
+    npcAffinityDelta?: {
+      roleOrId: string;
+      affinity?: number;
+      trust?: number;
+      suspicion?: number;
+      memory?: string;
+    };
     plantEcho?: {
       tag: string;
       title: string;
@@ -223,7 +259,6 @@ export interface EventChoice {
       resolutionNote: string;
     };
     addTrait?: string;
-    businessProfitBonus?: number;
   };
   outcomeText: string;
 }
@@ -235,32 +270,20 @@ export interface GameEvent {
   minAge?: number;
   maxAge?: number;
   requiredEchoTag?: string;
-  minEchoAgeDiff?: number;
-  excludeEchoTag?: string;
+  minEchoDaysDiff?: number;
   condition?: (state: GameState) => boolean;
   description: string | ((state: GameState) => string);
   echoOriginBanner?: (state: GameState) => string | undefined;
   choices: EventChoice[];
 }
 
-export interface FinancialSummary {
-  salaryIncome: number;
-  businessIncome: number;
-  investmentIncome: number;
-  rentalIncome: number;
-  housingCost: number;
-  livingCost: number;
-  vehicleCost: number;
-  educationCost: number;
-  debtPayments: number;
-  netCashFlow: number;
-}
-
 export interface GameState {
   playerName: string;
   age: number;
-  quarter: 1 | 2 | 3 | 4;
-  turnCount: number;
+  day: number; // 1..30
+  month: number; // 1..12
+  year: number; // starts 2026
+  totalDays: number;
   isAlive: boolean;
   deathReason?: string;
 
@@ -277,10 +300,10 @@ export interface GameState {
   economy: EconomyPhase;
   interestRateAnnual: number;
   investments: Record<AssetClassId, InvestmentPosition>;
-  lastFinancialSummary: FinancialSummary;
+  transactions: BankTransaction[];
 
-  // Focus allocation (total 3 blocks per quarter)
-  focus: Record<FocusKey, number>;
+  // Daily action cooldowns (stores totalDays when available again)
+  actionCooldowns: Record<string, number>;
 
   // Skills & Education
   skills: Skills;
@@ -292,7 +315,8 @@ export interface GameState {
 
   // Career
   currentJobId: string | null;
-  quartersInCurrentJob: number;
+  salaryBonusPct: number;
+  monthsInCurrentJob: number;
   jobPerformance: number;
 
   // Assets & Businesses
@@ -310,5 +334,4 @@ export interface GameState {
   // UI & Narrative Flow
   pendingEvent: GameEvent | null;
   timeline: TimelineEntry[];
-  netWorthHistory: { label: string; value: number }[];
 }

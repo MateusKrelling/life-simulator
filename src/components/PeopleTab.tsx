@@ -105,10 +105,10 @@ export function PeopleTab({ state, onMeetNew, onInteract }: PeopleTabProps) {
                   {canDate && (
                     <button
                       className="btn btn-secondary btn-sm"
-                      disabled={state.cash < 350 || state.energy < 8}
+                      disabled={state.cash < 180 || state.energy < 8}
                       onClick={() => onInteract(npc.id, 'date')}
                     >
-                      Encontro ($350)
+                      Encontro ($180)
                     </button>
                   )}
 
@@ -116,7 +116,7 @@ export function PeopleTab({ state, onMeetNew, onInteract }: PeopleTabProps) {
                     <>
                       <button
                         className="btn btn-secondary btn-sm"
-                        disabled={state.cash < 300 || state.energy < 8}
+                        disabled={state.cash < 150 || state.energy < 8}
                         onClick={() => onInteract(npc.id, 'fling')}
                       >
                         Caso Casual
@@ -146,11 +146,11 @@ export function PeopleTab({ state, onMeetNew, onInteract }: PeopleTabProps) {
                   {npc.role === 'partner' && state.age >= 20 && (
                     <button
                       className="btn btn-primary btn-sm"
-                      disabled={npc.affinity < 75 || npc.trust < 65 || state.cash < 3000}
+                      disabled={npc.affinity < 75 || npc.trust < 65 || state.cash < 2500}
                       onClick={() => onInteract(npc.id, 'propose')}
-                      title="Exige Afinidade ≥ 75, Confiança ≥ 65 e $3.000"
+                      title="Exige Afinidade ≥ 75, Confiança ≥ 65 e $2.500"
                     >
-                      Casar ($3k)
+                      Casar ($2.5k)
                     </button>
                   )}
 

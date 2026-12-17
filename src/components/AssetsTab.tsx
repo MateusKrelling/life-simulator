@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Building2, Home, Car, Store } from 'lucide-react';
+import { Building2, Home, Car, Store, Lock } from 'lucide-react';
 import { BUSINESSES, PROPERTIES, RENT_OPTIONS, SKILL_LABELS, VEHICLES } from '../game/catalogs';
 import type { BusinessStrategy, GameState, HousingStatus } from '../game/types';
 
@@ -31,9 +31,16 @@ export function AssetsTab({
   onSellBusiness,
 }: AssetsTabProps) {
   const [section, setSection] = useState<'businesses' | 'housing' | 'vehicles'>('businesses');
+  const under18 = state.age < 18;
 
   return (
     <>
+      {under18 && (
+        <div className="echo-banner" style={{ marginBottom: 0 }}>
+          <Lock size={14} /> Você tem {state.age} anos. Abrir empresas, comprar imóveis/veículos e alugar sozinho libera aos 18 anos.
+        </div>
+      )}
+
       <div className="subtabs">
         <button className={`subtab ${section === 'businesses' ? 'active' : ''}`} onClick={() => setSection('businesses')}>
           <Store size={13} style={{ marginRight: 5, verticalAlign: -2 }} />
@@ -49,7 +56,6 @@ export function AssetsTab({
         </button>
       </div>
 
-      {/* Section: Businesses */}
       {section === 'businesses' && (
         <>
           {state.businesses.length > 0 && (
@@ -69,7 +75,7 @@ export function AssetsTab({
                           {biz.name}
                           <span className="pill pill-info">Nível {biz.level}</span>
                           <span className={`pill ${biz.lastProfit >= 0 ? 'pill-positive' : 'pill-danger'}`}>
-                            Último lucro: {biz.lastProfit >= 0 ? '+' : ''}${biz.lastProfit.toLocaleString('pt-BR')}
+                            Último mês: {biz.lastProfit >= 0 ? '+' : ''}${biz.lastProfit.toLocaleString('pt-BR')}
                           </span>
                         </div>
                         <div className="list-row-desc">
@@ -96,10 +102,7 @@ export function AssetsTab({
                             Expandir (${upgradeCost.toLocaleString('pt-BR')})
                           </button>
                         )}
-                        <button
-                          className="btn btn-danger btn-sm"
-                          onClick={() => onSellBusiness(biz.instanceId)}
-                        >
+                        <button className="btn btn-danger btn-sm" onClick={() => onSellBusiness(biz.instanceId)}>
                           Vender (Exit)
                         </button>
                       </div>
@@ -113,7 +116,7 @@ export function AssetsTab({
           <div className="card">
             <div className="card-header">
               <h2 className="card-title">Abrir Novo Negócio</h2>
-              <span className="card-subtitle">Lucro varia com suas habilidades e economia</span>
+              <span className="card-subtitle">Lucros caem todo dia 05</span>
             </div>
             <div className="item-list">
               {BUSINESSES.map((b) => {
@@ -133,10 +136,10 @@ export function AssetsTab({
                     <div className="list-row-actions">
                       <button
                         className="btn btn-primary btn-sm"
-                        disabled={!hasSkill || !hasCash}
+                        disabled={under18 || !hasSkill || !hasCash}
                         onClick={() => onOpenBusiness(b.id)}
                       >
-                        Inaugurar
+                        {under18 ? '18+' : 'Inaugurar'}
                       </button>
                     </div>
                   </div>
@@ -147,7 +150,6 @@ export function AssetsTab({
         </>
       )}
 
-      {/* Section: Housing & Properties */}
       {section === 'housing' && (
         <>
           <div className="card">
@@ -166,7 +168,7 @@ export function AssetsTab({
                     <div className="list-row-info">
                       <div className="list-row-title">
                         {opt.label}
-                        <span className="pill">${opt.quarterlyCost.toLocaleString('pt-BR')}/trim</span>
+                        <span className="pill">${opt.monthlyCost.toLocaleString('pt-BR')}/mês</span>
                       </div>
                       <div className="list-row-desc">{opt.desc}</div>
                     </div>
@@ -174,7 +176,11 @@ export function AssetsTab({
                       {isCurrent ? (
                         <span className="pill pill-positive">Morando Aqui</span>
                       ) : (
-                        <button className="btn btn-secondary btn-sm" onClick={() => onSetRent(key)}>
+                        <button
+                          className="btn btn-secondary btn-sm"
+                          disabled={under18 && key !== 'parents'}
+                          onClick={() => onSetRent(key)}
+                        >
                           Mudar
                         </button>
                       )}
@@ -197,25 +203,21 @@ export function AssetsTab({
                       <div className="list-row-title">
                         {p.name}
                         <span className={`pill ${p.isPrimaryResidence ? 'pill-accent' : 'pill-positive'}`}>
-                          {p.isPrimaryResidence ? 'Residência Principal' : `Alugado (+$${p.quarterlyRentalIncome.toLocaleString('pt-BR')}/T)`}
+                          {p.isPrimaryResidence
+                            ? 'Residência Principal'
+                            : `Alugado (+$${p.monthlyRentalIncome.toLocaleString('pt-BR')}/mês)`}
                         </span>
                       </div>
                       <div className="list-row-desc">
-                        Valor: <strong>${p.currentValue.toLocaleString('pt-BR')}</strong> · Financiamento restante: $
-                        {p.mortgageRemaining.toLocaleString('pt-BR')} · Manutenção: ${p.quarterlyMaintenance.toLocaleString('pt-BR')}/T
+                        Valor: <strong>${p.currentValue.toLocaleString('pt-BR')}</strong> · Financiamento: $
+                        {p.mortgageRemaining.toLocaleString('pt-BR')} · Manutenção: ${p.monthlyMaintenance.toLocaleString('pt-BR')}/mês
                       </div>
                     </div>
                     <div className="list-row-actions">
-                      <button
-                        className="btn btn-secondary btn-sm"
-                        onClick={() => onToggleRental(p.instanceId)}
-                      >
+                      <button className="btn btn-secondary btn-sm" onClick={() => onToggleRental(p.instanceId)}>
                         {p.isPrimaryResidence ? 'Colocar p/ Alugar' : 'Morar Aqui'}
                       </button>
-                      <button
-                        className="btn btn-danger btn-sm"
-                        onClick={() => onSellProperty(p.instanceId)}
-                      >
+                      <button className="btn btn-danger btn-sm" onClick={() => onSellProperty(p.instanceId)}>
                         Vender
                       </button>
                     </div>
@@ -228,7 +230,7 @@ export function AssetsTab({
           <div className="card">
             <div className="card-header">
               <h2 className="card-title">Comprar Imóveis</h2>
-              <span className="card-subtitle">Para morar ou gerar renda passiva de aluguel</span>
+              <span className="card-subtitle">Moradia própria ou renda mensal de aluguel</span>
             </div>
             <div className="item-list">
               {PROPERTIES.map((prop) => {
@@ -241,20 +243,20 @@ export function AssetsTab({
                         <span className="pill">${prop.price.toLocaleString('pt-BR')}</span>
                       </div>
                       <div className="list-row-desc">
-                        {prop.description} · Aluguel potencial: +${prop.quarterlyRentalIncome.toLocaleString('pt-BR')}/T
+                        {prop.description} · Aluguel potencial: +${prop.monthlyRentalIncome.toLocaleString('pt-BR')}/mês
                       </div>
                     </div>
                     <div className="list-row-actions">
                       <button
                         className="btn btn-secondary btn-sm"
-                        disabled={state.cash < downPayment}
+                        disabled={under18 || state.cash < downPayment}
                         onClick={() => onBuyProperty(prop.id, true)}
                       >
-                        Financiar (Entrada ${downPayment.toLocaleString('pt-BR')})
+                        Financiar (${downPayment.toLocaleString('pt-BR')})
                       </button>
                       <button
                         className="btn btn-primary btn-sm"
-                        disabled={state.cash < prop.price}
+                        disabled={under18 || state.cash < prop.price}
                         onClick={() => onBuyProperty(prop.id, false)}
                       >
                         À Vista
@@ -268,7 +270,6 @@ export function AssetsTab({
         </>
       )}
 
-      {/* Section: Vehicles */}
       {section === 'vehicles' && (
         <>
           {state.vehicles.length > 0 && (
@@ -282,11 +283,11 @@ export function AssetsTab({
                     <div className="list-row-info">
                       <div className="list-row-title">
                         {v.name}
-                        <span className="pill pill-accent">+{v.energyBonus} Energia/T</span>
+                        <span className="pill pill-accent">+{v.dailyEnergyBonus} Energia/dia</span>
                       </div>
                       <div className="list-row-desc">
-                        Valor atual: ${v.currentValue.toLocaleString('pt-BR')} · Manutenção/Seguro: $
-                        {v.quarterlyMaintenance.toLocaleString('pt-BR')}/T
+                        Valor: ${v.currentValue.toLocaleString('pt-BR')} · Seguro/Manutenção: $
+                        {v.monthlyMaintenance.toLocaleString('pt-BR')}/mês
                       </div>
                     </div>
                     <div className="list-row-actions">
@@ -303,7 +304,7 @@ export function AssetsTab({
           <div className="card">
             <div className="card-header">
               <h2 className="card-title">Concessionária</h2>
-              <span className="card-subtitle">Economizam energia no dia a dia e elevam reputação</span>
+              <span className="card-subtitle">Recuperam mais energia todo dia e dão reputação</span>
             </div>
             <div className="item-list">
               {VEHICLES.map((v) => (
@@ -315,16 +316,16 @@ export function AssetsTab({
                       <span className="pill pill-positive">+{v.reputationBonus} Rep</span>
                     </div>
                     <div className="list-row-desc">
-                      {v.description} · Manutenção: ${v.quarterlyMaintenance.toLocaleString('pt-BR')}/T · +{v.energyBonus} Energia/T
+                      {v.description} · Manutenção: ${v.monthlyMaintenance.toLocaleString('pt-BR')}/mês
                     </div>
                   </div>
                   <div className="list-row-actions">
                     <button
                       className="btn btn-primary btn-sm"
-                      disabled={state.cash < v.price}
+                      disabled={under18 || state.cash < v.price}
                       onClick={() => onBuyVehicle(v.id)}
                     >
-                      Comprar
+                      {under18 ? '18+' : 'Comprar'}
                     </button>
                   </div>
                 </div>

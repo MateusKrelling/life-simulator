@@ -1,23 +1,25 @@
 import { useEffect, useState } from 'react';
 import {
-  Activity,
   Briefcase,
   Building2,
   Compass,
   FastForward,
   Heart,
+  Pause,
+  Play,
   RotateCcw,
   Sparkles,
   TrendingUp,
   Users,
+  Zap,
 } from 'lucide-react';
 import { AssetsTab } from './components/AssetsTab';
 import { CareerTab } from './components/CareerTab';
 import { FinanceTab } from './components/FinanceTab';
 import { PeopleTab } from './components/PeopleTab';
-import { QUARTER_NAMES, SKILL_LABELS } from './game/catalogs';
+import { DAILY_ACTIONS, SKILL_LABELS } from './game/catalogs';
 import {
-  advanceQuarter,
+  advanceDay,
   applyForJob,
   buyProperty,
   buyVehicle,
@@ -25,15 +27,18 @@ import {
   createInitialState,
   enrollCourse,
   enrollDegree,
+  formatDate,
+  getMonthlyBalanceBreakdown,
   interactNpc,
   meetNewPerson,
   openBusiness,
+  performDailyAction,
   quitJob,
+  requestRaise,
   resolveEventChoice,
   sellBusiness,
   sellProperty,
   sellVehicle,
-  setFocusBlock,
   setRentHousing,
   takeOrPayDebt,
   togglePropertyRental,
@@ -41,19 +46,11 @@ import {
   updateBusinessStrategy,
   upgradeBusiness,
 } from './game/engine';
-import type { EventChoice, FocusKey, GameState } from './game/types';
+import type { EventChoice, GameSpeed, GameState } from './game/types';
 
 type TabId = 'life' | 'career' | 'finance' | 'assets' | 'people';
 
-const STORAGE_KEY = 'echolife_save_v1';
-
-const FOCUS_META: Record<FocusKey, { label: string; hint: string }> = {
-  study: { label: 'Estudos', hint: '+Habilidades · -Energia' },
-  career: { label: 'Carreira', hint: '+Desempenho & Rep · -Energia' },
-  health: { label: 'Saúde', hint: '+Saúde, Energia & Mente' },
-  social: { label: 'Social', hint: '+Afinidade & Comunicação' },
-  rest: { label: 'Descanso', hint: '+Energia & Mente' },
-};
+const STORAGE_KEY = 'echolife_save_v2';
 
 function canChoose(state: GameState, choice: EventChoice): { ok: boolean; reason?: string } {
   const req = choice.requirements;
@@ -87,28 +84,44 @@ export function App() {
   });
   const [nameInput, setNameInput] = useState('');
   const [activeTab, setActiveTab] = useState<TabId>('life');
+  const [speed, setSpeed] = useState<GameSpeed>(1);
+  const [actionFilter, setActionFilter] = useState<'all' | 'wellness' | 'hustle' | 'study' | 'social'>('all');
 
   useEffect(() => {
     if (state) {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       } catch {
-        // ignore storage quota errors
+        // ignore quota errors
       }
     }
   }, [state]);
 
+  // Real-time Day-by-Day Clock Loop!
+  useEffect(() => {
+    if (!state || !state.isAlive || state.pendingEvent || speed === 0) return;
+    const ms = speed === 1 ? 1400 : speed === 2 ? 650 : 220;
+    const timer = window.setInterval(() => {
+      setState((prev) => {
+        if (!prev || !prev.isAlive || prev.pendingEvent) return prev;
+        return advanceDay(prev);
+      });
+    }, ms);
+    return () => window.clearInterval(timer);
+  }, [speed, state?.isAlive, state?.pendingEvent, !!state]);
+
   const handleStart = (e: React.FormEvent) => {
     e.preventDefault();
-    const initial = createInitialState(nameInput || 'Alex');
-    setState(initial);
+    setState(createInitialState(nameInput || 'Alex'));
     setActiveTab('life');
+    setSpeed(1);
   };
 
   const handleRestart = () => {
     localStorage.removeItem(STORAGE_KEY);
     setState(null);
     setNameInput('');
+    setSpeed(1);
   };
 
   if (!state) {
@@ -116,25 +129,25 @@ export function App() {
       <div className="start-screen">
         <div className="start-card">
           <span className="pill pill-accent" style={{ marginBottom: 12 }}>
-            <Sparkles size={13} /> Protótipo MVP v1 · Ritmo Trimestral
+            <Sparkles size={13} /> EchoLife v2 · Simulação Dia a Dia
           </span>
           <h1>EchoLife</h1>
           <p>
-            Um simulador de vida realista onde você começa aos 16 anos e cada escolha — nos estudos,
-            no dinheiro, nos negócios ou no amor — ecoa anos depois.
+            Viva dia após dia em uma cidade realista a partir dos 16 anos. Controle suas contas,
+            estude, trabalhe, invista e tome decisões que ecoam anos depois.
           </p>
           <ul className="feature-bullets">
             <li>
-              <Sparkles size={15} color="var(--warning)" /> Motor de Efeito Borboleta com memórias de longo prazo
+              <Play size={15} color="var(--accent)" /> Tempo correndo dia a dia (Pausar, 1x, 2x, 5x) com pausa automática em dilemas
             </li>
             <li>
-              <Briefcase size={15} color="var(--accent)" /> 9 Faculdades/MBA, 13 Cursos Livres e 21 Profissões
+              <TrendingUp size={15} color="var(--positive)" /> Salários realistas, contas do mês detalhadas e extrato bancário real
             </li>
             <li>
-              <TrendingUp size={15} color="var(--positive)" /> Investimentos, Ciclos Econômicos, Negócios, Casas e Carros
+              <Zap size={15} color="var(--warning)" /> 13+ ações diárias, recuperação natural de energia e Motor de Efeito Borboleta
             </li>
             <li>
-              <Heart size={15} color="var(--danger)" /> Solteirão, Namoro, Casamento, Filhos e Casos Secretos
+              <Heart size={15} color="var(--danger)" /> Faculdades, cursos, negócios, bens, solteirão, casamento e casos secretos
             </li>
           </ul>
           <form onSubmit={handleStart}>
@@ -157,7 +170,8 @@ export function App() {
   }
 
   const netWorth = calculateNetWorth(state);
-  const focusUsed = Object.values(state.focus).reduce((a, b) => a + b, 0);
+  const balance = getMonthlyBalanceBreakdown(state);
+  const dateStr = formatDate(state.day, state.month, state.year);
   const echoBanner = state.pendingEvent?.echoOriginBanner
     ? state.pendingEvent.echoOriginBanner(state)
     : undefined;
@@ -167,24 +181,79 @@ export function App() {
       : state.pendingEvent.description
     : '';
 
+  const filteredActions = DAILY_ACTIONS.filter(
+    (a) => actionFilter === 'all' || a.category === actionFilter
+  );
+
   return (
     <div className="app-shell">
-      {/* Sticky Transparent Top Vital Header */}
+      {/* Sticky Top Header with Live Clock & Speed Controls */}
       <header className="top-header">
         <div className="header-row-1">
           <div className="identity-block">
-            <div className="age-badge">{state.age} anos</div>
+            <div className="age-badge">{state.age}a</div>
             <div className="identity-meta">
               <h1>{state.playerName}</h1>
-              <span>{QUARTER_NAMES[state.quarter]}</span>
+              <span>{dateStr}</span>
             </div>
           </div>
+
           <div className="money-block">
             <div className="money-cash">${state.cash.toLocaleString('pt-BR')}</div>
-            <div className="money-nw">Patrimônio: ${netWorth.toLocaleString('pt-BR')}</div>
+            <div className="money-nw">
+              Mês:{' '}
+              <strong style={{ color: balance.netMonthly >= 0 ? 'var(--positive)' : 'var(--danger)' }}>
+                {balance.netMonthly >= 0 ? '+' : ''}${balance.netMonthly.toLocaleString('pt-BR')}
+              </strong>{' '}
+              · Patr.: ${netWorth.toLocaleString('pt-BR')}
+            </div>
           </div>
         </div>
 
+        {/* Live Time Controls Bar */}
+        <div className="clock-bar">
+          <div className="clock-info">
+            {state.pendingEvent ? (
+              <span className="pill pill-warning">⏸ Pausado — Dilema aguardando escolha</span>
+            ) : speed === 0 ? (
+              <span className="pill">⏸ Tempo Pausado</span>
+            ) : (
+              <span className="pill pill-positive">● Dia {state.day}/30 · Pagto dia 05 · Contas dia 10</span>
+            )}
+          </div>
+          <div className="speed-controls">
+            <button
+              className={`speed-btn ${speed === 0 ? 'active' : ''}`}
+              onClick={() => setSpeed(0)}
+              title="Pausar tempo"
+            >
+              <Pause size={13} />
+            </button>
+            <button
+              className={`speed-btn ${speed === 1 ? 'active' : ''}`}
+              onClick={() => setSpeed(1)}
+              title="Velocidade normal (1x)"
+            >
+              <Play size={13} /> 1x
+            </button>
+            <button
+              className={`speed-btn ${speed === 2 ? 'active' : ''}`}
+              onClick={() => setSpeed(2)}
+              title="Rápido (2x)"
+            >
+              2x
+            </button>
+            <button
+              className={`speed-btn ${speed === 5 ? 'active' : ''}`}
+              onClick={() => setSpeed(5)}
+              title="Muito rápido (5x)"
+            >
+              <FastForward size={13} /> 5x
+            </button>
+          </div>
+        </div>
+
+        {/* Transparent Vital Bars */}
         <div className="vitals-grid">
           <div className="vital-item">
             <div className="vital-head">
@@ -198,7 +267,6 @@ export function App() {
               />
             </div>
           </div>
-
           <div className="vital-item">
             <div className="vital-head">
               <span>Mente</span>
@@ -211,7 +279,6 @@ export function App() {
               />
             </div>
           </div>
-
           <div className="vital-item">
             <div className="vital-head">
               <span>Energia</span>
@@ -224,7 +291,6 @@ export function App() {
               />
             </div>
           </div>
-
           <div className="vital-item">
             <div className="vital-head">
               <span>Reputação</span>
@@ -237,9 +303,21 @@ export function App() {
         </div>
       </header>
 
-      {/* Main Active Tab Content */}
+      {/* Main Content */}
       <main className="main-content">
-        {/* End of Life Summary */}
+        {/* Global Pending Dilemma Alert if player is on another tab */}
+        {state.pendingEvent && activeTab !== 'life' && (
+          <button
+            className="echo-banner"
+            style={{ width: '100%', justifyContent: 'space-between', cursor: 'pointer', border: '1px solid var(--warning)' }}
+            onClick={() => setActiveTab('life')}
+          >
+            <span>⚡ Novo dilema: <strong>{state.pendingEvent.title}</strong></span>
+            <span>Responder →</span>
+          </button>
+        )}
+
+        {/* End of Life */}
         {!state.isAlive && (
           <div className="event-card">
             <span className="pill pill-accent" style={{ marginBottom: 8 }}>
@@ -256,16 +334,6 @@ export function App() {
                 <div className="kv-label">Ecos do Efeito Borboleta</div>
                 <div className="kv-val">{state.echoes.length}</div>
               </div>
-              <div className="kv-box">
-                <div className="kv-label">Formações Concluídas</div>
-                <div className="kv-val">
-                  {state.completedDegreeIds.length} Faculdades · {state.completedCourseIds.length} Cursos
-                </div>
-              </div>
-              <div className="kv-box">
-                <div className="kv-label">Traços de Identidade</div>
-                <div className="kv-val">{state.traits.join(', ') || 'Equilibrado'}</div>
-              </div>
             </div>
             <button className="btn btn-primary btn-full" onClick={handleRestart}>
               <RotateCcw size={16} /> Viver Uma Nova História
@@ -276,9 +344,9 @@ export function App() {
         {/* TAB 1: VIDA */}
         {activeTab === 'life' && state.isAlive && (
           <>
-            {/* Active Dilemma / Echo Card */}
-            {state.pendingEvent ? (
-              <section className="event-card" aria-label="Dilema do Trimestre">
+            {/* Active Dilemma */}
+            {state.pendingEvent && (
+              <section className="event-card" aria-label="Dilema Atual">
                 {echoBanner && (
                   <div className="echo-banner">
                     <Sparkles size={15} /> {echoBanner}
@@ -286,7 +354,7 @@ export function App() {
                 )}
                 <div className="card-header" style={{ marginBottom: 4 }}>
                   <h2 className="card-title">{state.pendingEvent.title}</h2>
-                  <span className="pill pill-info">Decisão de Peso</span>
+                  <span className="pill pill-warning">Decisão Necessária</span>
                 </div>
                 <p className="event-desc">{eventDesc}</p>
                 <div className="choices-list">
@@ -308,69 +376,81 @@ export function App() {
                   })}
                 </div>
               </section>
-            ) : (
-              <>
-                {/* Quarterly Focus Allocator */}
-                <section className="card">
-                  <div className="card-header">
-                    <h2 className="card-title">
-                      <Activity size={18} /> Foco da Rotina
-                    </h2>
-                    <span className="pill pill-accent">{focusUsed}/3 blocos alocados</span>
-                  </div>
-                  <div className="focus-grid">
-                    {(Object.keys(FOCUS_META) as FocusKey[]).map((key) => (
-                      <div key={key} className="focus-item">
-                        <div>
-                          <div style={{ fontSize: '0.84rem', fontWeight: 700 }}>{FOCUS_META[key].label}</div>
-                          <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>
-                            {FOCUS_META[key].hint}
-                          </div>
-                        </div>
-                        <div className="focus-controls">
-                          <button
-                            className="stepper-btn"
-                            disabled={state.focus[key] <= 0}
-                            onClick={() => setState((s) => (s ? setFocusBlock(s, key, -1) : s))}
-                            aria-label={`Diminuir foco em ${FOCUS_META[key].label}`}
-                          >
-                            −
-                          </button>
-                          <strong>{state.focus[key]}</strong>
-                          <button
-                            className="stepper-btn"
-                            disabled={focusUsed >= 3}
-                            onClick={() => setState((s) => (s ? setFocusBlock(s, key, 1) : s))}
-                            aria-label={`Aumentar foco em ${FOCUS_META[key].label}`}
-                          >
-                            +
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </section>
-
-                {/* Primary CTA: Advance Quarter */}
-                <button
-                  id="advance-quarter-btn"
-                  className="btn btn-primary btn-full"
-                  onClick={() => setState((s) => (s ? advanceQuarter(s) : s))}
-                >
-                  <FastForward size={18} /> Avançar para o Próximo Trimestre
-                </button>
-              </>
             )}
+
+            {/* Central de Ações do Dia */}
+            <section className="card">
+              <div className="card-header">
+                <div>
+                  <h2 className="card-title">
+                    <Zap size={18} /> Ações do Dia
+                  </h2>
+                  <div className="card-subtitle">Clique livremente enquanto os dias passam</div>
+                </div>
+              </div>
+
+              <div className="subtabs" style={{ marginBottom: 12 }}>
+                {(
+                  [
+                    ['all', 'Todas'],
+                    ['wellness', 'Bem-Estar'],
+                    ['hustle', 'Dinheiro'],
+                    ['study', 'Estudo'],
+                    ['social', 'Lazer'],
+                  ] as const
+                ).map(([k, label]) => (
+                  <button
+                    key={k}
+                    className={`subtab ${actionFilter === k ? 'active' : ''}`}
+                    onClick={() => setActionFilter(k)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="actions-grid">
+                {filteredActions.map((act) => {
+                  const cdUntil = state.actionCooldowns[act.id] || 0;
+                  const daysLeft = Math.max(0, cdUntil - state.totalDays);
+                  const ageLocked = !!act.minAge && state.age < act.minAge;
+                  const jobLocked = act.id === 'act_overtime' && !state.currentJobId;
+                  const cantAfford = state.cash < act.cost || state.energy < act.energyCost;
+                  const disabled = daysLeft > 0 || ageLocked || jobLocked || cantAfford || !!state.pendingEvent;
+
+                  return (
+                    <button
+                      key={act.id}
+                      className="action-card-btn"
+                      disabled={disabled}
+                      onClick={() => setState((s) => (s ? performDailyAction(s, act.id) : s))}
+                    >
+                      <div className="action-card-top">
+                        <strong>{act.label}</strong>
+                        {daysLeft > 0 ? (
+                          <span className="pill">{daysLeft}d</span>
+                        ) : ageLocked ? (
+                          <span className="pill pill-warning">18+</span>
+                        ) : jobLocked ? (
+                          <span className="pill">Sem emprego</span>
+                        ) : act.cost > 0 ? (
+                          <span className="pill pill-danger">-${act.cost}</span>
+                        ) : (
+                          <span className="pill pill-positive">Grátis</span>
+                        )}
+                      </div>
+                      <div className="action-card-hint">{act.effectsHint}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
 
             {/* Timeline Feed */}
             <section className="card">
               <div className="card-header">
                 <h2 className="card-title">Linha do Tempo</h2>
-                <button
-                  className="btn btn-secondary btn-sm"
-                  onClick={handleRestart}
-                  title="Reiniciar nova vida"
-                >
+                <button className="btn btn-secondary btn-sm" onClick={handleRestart}>
                   <RotateCcw size={13} /> Nova Vida
                 </button>
               </div>
@@ -378,7 +458,7 @@ export function App() {
                 {state.timeline.map((item) => (
                   <div key={item.id} className={`timeline-item type-${item.type}`}>
                     <div className="timeline-meta">
-                      {item.age} anos · T{item.quarter}
+                      {item.dateLabel} · {item.age} anos
                       {item.echoOriginText ? ` · ✨ ${item.echoOriginText}` : ''}
                     </div>
                     <div className="timeline-title">{item.title}</div>
@@ -397,11 +477,12 @@ export function App() {
             onEnrollDegree={(id, mode) => setState((s) => (s ? enrollDegree(s, id, mode) : s))}
             onEnrollCourse={(id) => setState((s) => (s ? enrollCourse(s, id) : s))}
             onApplyJob={(id) => setState((s) => (s ? applyForJob(s, id) : s))}
+            onRequestRaise={() => setState((s) => (s ? requestRaise(s) : s))}
             onQuitJob={() => setState((s) => (s ? quitJob(s) : s))}
           />
         )}
 
-        {/* TAB 3: FINANÇAS & INVESTIMENTOS */}
+        {/* TAB 3: FINANÇAS & CONTAS */}
         {activeTab === 'finance' && (
           <FinanceTab
             state={state}
@@ -443,7 +524,7 @@ export function App() {
         )}
       </main>
 
-      {/* Mobile-First 5-Tab Bottom Navigation */}
+      {/* Bottom 5-Tab Navigation */}
       <nav className="bottom-nav" aria-label="Navegação Principal">
         <button
           id="nav-life"
@@ -451,7 +532,7 @@ export function App() {
           onClick={() => setActiveTab('life')}
         >
           <Compass size={19} />
-          <span>Vida</span>
+          <span>{state.pendingEvent ? 'Vida ●' : 'Vida'}</span>
         </button>
         <button
           id="nav-career"

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Briefcase, GraduationCap, BookOpen, Award, LogOut } from 'lucide-react';
+import { Briefcase, GraduationCap, BookOpen, Award, LogOut, TrendingUp } from 'lucide-react';
 import { COURSES, DEGREES, JOBS, SKILL_LABELS } from '../game/catalogs';
 import { canApplyJob } from '../game/engine';
 import type { GameState, SkillKey } from '../game/types';
@@ -9,6 +9,7 @@ interface CareerTabProps {
   onEnrollDegree: (degreeId: string, mode: 'public' | 'private' | 'financed') => void;
   onEnrollCourse: (courseId: string) => void;
   onApplyJob: (jobId: string) => void;
+  onRequestRaise: () => void;
   onQuitJob: () => void;
 }
 
@@ -17,17 +18,28 @@ export function CareerTab({
   onEnrollDegree,
   onEnrollCourse,
   onApplyJob,
+  onRequestRaise,
   onQuitJob,
 }: CareerTabProps) {
   const [section, setSection] = useState<'jobs' | 'degrees' | 'courses'>('jobs');
 
   const currentJob = JOBS.find((j) => j.id === state.currentJobId);
+  const currentSalary = currentJob
+    ? Math.round(currentJob.monthlySalary * (1 + state.salaryBonusPct / 100))
+    : 0;
   const activeDegreeDef = state.activeDegree
     ? DEGREES.find((d) => d.id === state.activeDegree!.degreeId)
     : null;
   const activeCourseDef = state.activeCourse
     ? COURSES.find((c) => c.id === state.activeCourse!.courseId)
     : null;
+
+  const canAskRaise =
+    !!currentJob &&
+    state.jobPerformance >= 75 &&
+    state.monthsInCurrentJob >= 3 &&
+    (state.actionCooldowns['req_raise'] || 0) <= state.totalDays &&
+    state.salaryBonusPct < 40;
 
   return (
     <>
@@ -37,7 +49,9 @@ export function CareerTab({
           <h2 className="card-title">
             <Award size={18} /> Habilidades Práticas
           </h2>
-          <span className="pill">{state.completedDegreeIds.length} Graduações · {state.completedCourseIds.length} Cursos</span>
+          <span className="pill">
+            {state.completedDegreeIds.length} Faculdades · {state.completedCourseIds.length} Cursos
+          </span>
         </div>
         <div className="kv-grid">
           {(Object.keys(SKILL_LABELS) as SkillKey[]).map((key) => (
@@ -67,16 +81,25 @@ export function CareerTab({
                   <div className="list-row-title">
                     {currentJob.title}
                     <span className="pill pill-positive">
-                      ${currentJob.quarterlySalary.toLocaleString('pt-BR')}/trim
+                      ${currentSalary.toLocaleString('pt-BR')}/mês
                     </span>
                   </div>
                   <div className="list-row-desc">
-                    {currentJob.sector} · {state.quartersInCurrentJob} trimestres no cargo · Desempenho {state.jobPerformance}%
+                    {currentJob.sector} · {state.monthsInCurrentJob} meses no cargo · Desempenho {state.jobPerformance}%
+                    {state.salaryBonusPct > 0 ? ` · Bônus +${state.salaryBonusPct}%` : ''}
                   </div>
                 </div>
                 <div className="list-row-actions">
+                  <button
+                    className="btn btn-primary btn-sm"
+                    disabled={!canAskRaise}
+                    onClick={onRequestRaise}
+                    title="Requer Desempenho ≥ 75% e 3+ meses no cargo"
+                  >
+                    <TrendingUp size={14} /> Pedir Aumento
+                  </button>
                   <button className="btn btn-danger btn-sm" onClick={onQuitJob}>
-                    <LogOut size={14} /> Pedir Demissão
+                    <LogOut size={14} /> Sair
                   </button>
                 </div>
               </div>
@@ -87,15 +110,15 @@ export function CareerTab({
                   <div className="list-row-title">
                     {activeDegreeDef.name}
                     <span className="pill pill-info">
-                      {state.activeDegree.quartersCompleted}/{activeDegreeDef.durationQuarters} trimestres
+                      {Math.round((state.activeDegree.daysCompleted / state.activeDegree.totalDays) * 100)}% concluído
                     </span>
                   </div>
                   <div className="list-row-desc">
-                    Modalidade:{' '}
+                    {Math.floor(state.activeDegree.daysCompleted / 30)}/{activeDegreeDef.durationMonths} meses ·{' '}
                     {state.activeDegree.mode === 'public'
                       ? 'Pública/Bolsa ($0)'
                       : state.activeDegree.mode === 'private'
-                        ? `Privada ($${activeDegreeDef.tuitionPerQuarter.toLocaleString('pt-BR')}/trim)`
+                        ? `Privada ($${activeDegreeDef.tuitionPerMonth.toLocaleString('pt-BR')}/mês)`
                         : 'Financiamento Estudantil'}
                   </div>
                 </div>
@@ -107,7 +130,7 @@ export function CareerTab({
                   <div className="list-row-title">
                     Curso: {activeCourseDef.name}
                     <span className="pill pill-accent">
-                      {state.activeCourse.quartersCompleted}/{activeCourseDef.durationQuarters}T
+                      {state.activeCourse.daysCompleted}/{state.activeCourse.totalDays} dias
                     </span>
                   </div>
                   <div className="list-row-desc">
@@ -128,7 +151,7 @@ export function CareerTab({
         </button>
         <button className={`subtab ${section === 'degrees' ? 'active' : ''}`} onClick={() => setSection('degrees')}>
           <GraduationCap size={13} style={{ marginRight: 5, verticalAlign: -2 }} />
-          Faculdades & MBA ({DEGREES.length})
+          Faculdades ({DEGREES.length})
         </button>
         <button className={`subtab ${section === 'courses' ? 'active' : ''}`} onClick={() => setSection('courses')}>
           <BookOpen size={13} style={{ marginRight: 5, verticalAlign: -2 }} />
@@ -141,7 +164,7 @@ export function CareerTab({
         <div className="card">
           <div className="card-header">
             <h2 className="card-title">Mercado de Trabalho</h2>
-            <span className="card-subtitle">Salários por trimestre</span>
+            <span className="card-subtitle">Salário mensal cai todo dia 05</span>
           </div>
           <div className="item-list">
             {JOBS.map((job) => {
@@ -153,11 +176,10 @@ export function CareerTab({
                     <div className="list-row-title">
                       {job.title}
                       <span className="pill">{job.sector}</span>
-                      <span className="pill pill-positive">${job.quarterlySalary.toLocaleString('pt-BR')}/T</span>
+                      <span className="pill pill-positive">${job.monthlySalary.toLocaleString('pt-BR')}/mês</span>
                     </div>
                     <div className="list-row-desc">
-                      Desgaste: -{job.energyDrain} Energia / -{job.mindDrain} Mente
-                      {!check.ok && !isCurrent ? ` · 🔒 ${check.reason}` : ''}
+                      Idade mín.: {job.minAge}a{!check.ok && !isCurrent ? ` · 🔒 ${check.reason}` : ''}
                     </div>
                   </div>
                   <div className="list-row-actions">
@@ -186,7 +208,7 @@ export function CareerTab({
           <div className="card-header">
             <h2 className="card-title">Faculdades & Pós-Graduação</h2>
             {!state.highSchoolCompleted && (
-              <span className="pill pill-warning">Disponível aos 18 anos (após Ensino Médio)</span>
+              <span className="pill pill-warning">Disponível aos 18 anos</span>
             )}
           </div>
           <div className="item-list">
@@ -202,12 +224,12 @@ export function CareerTab({
                   <div className="list-row-info">
                     <div className="list-row-title">
                       {deg.name}
-                      <span className="pill">{deg.durationQuarters} trimestres</span>
+                      <span className="pill">{deg.durationMonths} meses</span>
                       {completed && <span className="pill pill-positive">Concluído</span>}
                       {isActive && <span className="pill pill-info">Cursando</span>}
                     </div>
                     <div className="list-row-desc">
-                      {deg.description} · Mensalidade: ${deg.tuitionPerQuarter.toLocaleString('pt-BR')}/T · Pública exige{' '}
+                      {deg.description} · Mensalidade: ${deg.tuitionPerMonth.toLocaleString('pt-BR')}/mês · Pública exige{' '}
                       {SKILL_LABELS[deg.area]} ≥ {deg.publicMinSkill}
                     </div>
                   </div>
@@ -217,7 +239,6 @@ export function CareerTab({
                         className="btn btn-primary btn-sm"
                         disabled={disabledAll || !canPublic}
                         onClick={() => onEnrollDegree(deg.id, 'public')}
-                        title="Custo zero se atender à nota/habilidade"
                       >
                         Pública ($0)
                       </button>
@@ -249,7 +270,7 @@ export function CareerTab({
         <div className="card">
           <div className="card-header">
             <h2 className="card-title">Cursos Livres, Técnicos & Idiomas</h2>
-            <span className="card-subtitle">Aumentam habilidades rapidamente</span>
+            <span className="card-subtitle">Avançam todos os dias automaticamente</span>
           </div>
           <div className="item-list">
             {COURSES.map((crs) => {
@@ -261,7 +282,7 @@ export function CareerTab({
                     <div className="list-row-title">
                       {crs.name}
                       <span className="pill pill-accent">+{crs.skillGain} {SKILL_LABELS[crs.skill]}</span>
-                      <span className="pill">{crs.durationQuarters}T</span>
+                      <span className="pill">{crs.durationDays} dias</span>
                     </div>
                     <div className="list-row-desc">{crs.description}</div>
                   </div>
